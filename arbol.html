@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kaizen Quest — Árbol</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #06100a;
+    --surface: #0d1a10;
+    --border: #162616;
+    --green: #3dffa0;
+    --green2: #28cc7a;
+    --green-dim: #1a6640;
+    --leaf-healthy: #4ade80;
+    --leaf-mid: #facc15;
+    --leaf-low: #fb923c;
+    --leaf-dead: #78350f;
+    --trunk: #92400e;
+    --trunk2: #b45309;
+    --red: #ff5c5c;
+    --amber: #ffcc44;
+    --text: #e2f5ea;
+    --muted: #4a7a5a;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: 100vh;
+    background-image: radial-gradient(ellipse 60% 50% at 50% 100%, #0a2010 0%, transparent 60%);
+  }
+
+  /* ---- LEFT: ÁRBOL ---- */
+  #tree-area {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  #tree-svg {
+    width: 100%;
+    max-width: 600px;
+    height: 85vh;
+    transition: filter 1.5s ease;
+  }
+
+  /* Partículas de daño */
+  .damage-particle {
+    position: absolute;
+    font-size: 22px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    color: var(--red);
+    pointer-events: none;
+    animation: float-up 1.4s ease-out forwards;
+    z-index: 10;
+  }
+  .heal-particle {
+    position: absolute;
+    font-size: 20px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    color: var(--green);
+    pointer-events: none;
+    animation: float-up 1.4s ease-out forwards;
+    z-index: 10;
+  }
+  @keyframes float-up {
+    0%   { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-90px) scale(0.7); }
+  }
+
+  /* Flash overlay */
+  #flash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    z-index: 5;
+  }
+  #flash.red  { background: rgba(255,50,50,0.18); opacity: 1; }
+  #flash.green { background: rgba(61,255,160,0.12); opacity: 1; }
+
+  /* Título del juego en el árbol */
+  .tree-title {
+    position: absolute;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* Estado en espera */
+  #waiting-msg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.7;
+    transition: opacity 0.5s;
+  }
+  #waiting-msg .big { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 700; color: var(--green-dim); margin-bottom: 8px; }
+  #waiting-msg.hidden { opacity: 0; pointer-events: none; }
+
+  /* ---- RIGHT: PANEL ---- */
+  #side-panel {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 28px 24px;
+    gap: 20px;
+    overflow-y: auto;
+  }
+
+  .panel-logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--green);
+    letter-spacing: -0.5px;
+  }
+  .panel-logo span { color: var(--muted); font-weight: 400; font-size: 14px; }
+
+  /* Player card */
+  #player-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: none;
+  }
+  #player-card.show { display: block; }
+  .player-name-big { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 17px; }
+  .player-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Stats */
+  .stat-block { display: flex; flex-direction: column; gap: 4px; }
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-value { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 32px; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-value.red { color: var(--red); }
+
+  /* Health bar */
+  .hbar-wrap { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .hbar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.7s cubic-bezier(.4,0,.2,1), background 0.5s;
+  }
+
+  .divider { height: 1px; background: var(--border); }
+
+  /* Last answer */
+  #last-answer {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+    min-height: 56px;
+    transition: border-color 0.4s, background 0.4s;
+  }
+  #last-answer.correct { border-color: var(--green-dim); background: #0a1e10; color: var(--green); }
+  #last-answer.wrong { border-color: #7a1a1a; background: #1a0808; color: #ffaaaa; }
+
+  /* Event log */
+  .log-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  #event-log {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .log-entry {
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    animation: fadeIn 0.3s;
+  }
+  .log-entry.ok { border-color: #1a4a2a; color: #6ee89e; }
+  .log-entry.fail { border-color: #4a1a1a; color: #ff9090; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+  /* Estado de conexión */
+  .conn-row { display: flex; align-items: center; gap: 8px; }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .conn-dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .conn-text { font-size: 12px; color: var(--muted); }
+
+  /* Game over overlay */
+  #gameover-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(6,16,10,0.88);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    z-index: 20;
+    text-align: center;
+    padding: 40px;
+  }
+  #gameover-overlay.show { display: flex; }
+  #gameover-overlay h1 { font-family:'Syne',sans-serif; font-weight:800; font-size:40px; }
+  #gameover-overlay .big-pts { font-family:'Syne',sans-serif; font-weight:800; font-size:80px; color:var(--green); line-height:1; }
+  #gameover-overlay .sub { color:var(--muted); font-size:16px; }
+
+  /* Shake animation para daño */
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+  .shaking { animation: shake 0.4s; }
+</style>
+</head>
+<body>
+
+<!-- ÁRBOL -->
+<div id="tree-area">
+  <div class="tree-title">Kaizen Quest — Árbol de la Mejora</div>
+  <div id="flash"></div>
+  <div id="waiting-msg">
+    <div class="big">🌱</div>
+    Esperando jugador...<br>
+    <span style="font-size:12px;">Abre <strong>jugador.html</strong> en otra pestaña</span>
+  </div>
+
+  <svg id="tree-svg" viewBox="0 0 400 500" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="groundGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#1a3a1a"/>
+        <stop offset="100%" stop-color="#0a1a0a"/>
+      </radialGradient>
+    </defs>
+
+    <!-- Suelo -->
+    <ellipse cx="200" cy="478" rx="120" ry="18" fill="url(#groundGrad)"/>
+
+    <!-- RAÍCES -->
+    <g id="roots" opacity="0.7">
+      <path d="M170 460 Q140 470 120 480" stroke="#92400e" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M180 462 Q160 475 145 485" stroke="#92400e" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M230 460 Q260 470 280 480" stroke="#92400e" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M220 462 Q240 475 255 485" stroke="#92400e" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M200 462 Q200 472 200 482" stroke="#92400e" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g>
+
+    <!-- TRONCO -->
+    <path id="trunk-main" d="M185 460 Q178 400 182 350 Q180 300 185 260 Q188 220 200 190" stroke="#92400e" stroke-width="18" fill="none" stroke-linecap="round"/>
+    <path id="trunk-detail" d="M215 460 Q222 400 218 350 Q220 300 215 260 Q212 220 200 190" stroke="#b45309" stroke-width="10" fill="none" stroke-linecap="round" opacity="0.5"/>
+
+    <!-- RAMAS PRINCIPALES -->
+    <!-- Rama izquierda baja -->
+    <path id="branch-l1" class="branch" d="M192 360 Q160 340 130 320 Q110 305 95 290" stroke="#92400e" stroke-width="10" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama derecha baja -->
+    <path id="branch-r1" class="branch" d="M208 360 Q240 340 270 320 Q290 305 305 290" stroke="#92400e" stroke-width="10" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama izquierda media -->
+    <path id="branch-l2" class="branch" d="M190 300 Q155 280 125 255 Q105 240 90 220" stroke="#92400e" stroke-width="8" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama derecha media -->
+    <path id="branch-r2" class="branch" d="M210 300 Q245 280 275 255 Q295 240 310 220" stroke="#92400e" stroke-width="8" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama izquierda alta -->
+    <path id="branch-l3" class="branch" d="M196 240 Q168 218 145 195 Q128 178 115 158" stroke="#92400e" stroke-width="6" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama derecha alta -->
+    <path id="branch-r3" class="branch" d="M204 240 Q232 218 255 195 Q272 178 285 158" stroke="#92400e" stroke-width="6" fill="none" stroke-linecap="round" opacity="0"/>
+    <!-- Rama superior central -->
+    <path id="branch-top" class="branch" d="M200 210 Q198 185 200 160 Q200 145 200 128" stroke="#92400e" stroke-width="7" fill="none" stroke-linecap="round" opacity="0"/>
+
+    <!-- HOJAS — grupos de círculos por rama -->
+    <!-- Cada grupo tiene múltiples hojas que escalan desde opacity:0 -->
+    <g id="leaves-l1" opacity="0">
+      <circle cx="90" cy="283" r="22" fill="#4ade80" opacity="0.9"/>
+      <circle cx="72" cy="295" r="16" fill="#22c55e" opacity="0.8"/>
+      <circle cx="108" cy="295" r="18" fill="#4ade80" opacity="0.85"/>
+      <circle cx="82" cy="272" r="14" fill="#86efac" opacity="0.75"/>
+      <circle cx="100" cy="270" r="16" fill="#4ade80" opacity="0.8"/>
+    </g>
+    <g id="leaves-r1" opacity="0">
+      <circle cx="310" cy="283" r="22" fill="#4ade80" opacity="0.9"/>
+      <circle cx="328" cy="295" r="16" fill="#22c55e" opacity="0.8"/>
+      <circle cx="292" cy="295" r="18" fill="#4ade80" opacity="0.85"/>
+      <circle cx="318" cy="272" r="14" fill="#86efac" opacity="0.75"/>
+      <circle cx="300" cy="270" r="16" fill="#4ade80" opacity="0.8"/>
+    </g>
+    <g id="leaves-l2" opacity="0">
+      <circle cx="84" cy="213" r="24" fill="#4ade80" opacity="0.9"/>
+      <circle cx="65" cy="228" r="18" fill="#22c55e" opacity="0.8"/>
+      <circle cx="102" cy="225" r="20" fill="#4ade80" opacity="0.85"/>
+      <circle cx="76" cy="200" r="15" fill="#86efac" opacity="0.75"/>
+      <circle cx="96" cy="198" r="17" fill="#4ade80" opacity="0.8"/>
+    </g>
+    <g id="leaves-r2" opacity="0">
+      <circle cx="316" cy="213" r="24" fill="#4ade80" opacity="0.9"/>
+      <circle cx="335" cy="228" r="18" fill="#22c55e" opacity="0.8"/>
+      <circle cx="298" cy="225" r="20" fill="#4ade80" opacity="0.85"/>
+      <circle cx="324" cy="200" r="15" fill="#86efac" opacity="0.75"/>
+      <circle cx="304" cy="198" r="17" fill="#4ade80" opacity="0.8"/>
+    </g>
+    <g id="leaves-l3" opacity="0">
+      <circle cx="110" cy="150" r="22" fill="#4ade80" opacity="0.9"/>
+      <circle cx="92" cy="164" r="16" fill="#22c55e" opacity="0.8"/>
+      <circle cx="128" cy="162" r="18" fill="#4ade80" opacity="0.85"/>
+      <circle cx="102" cy="138" r="14" fill="#86efac" opacity="0.75"/>
+    </g>
+    <g id="leaves-r3" opacity="0">
+      <circle cx="290" cy="150" r="22" fill="#4ade80" opacity="0.9"/>
+      <circle cx="308" cy="164" r="16" fill="#22c55e" opacity="0.8"/>
+      <circle cx="272" cy="162" r="18" fill="#4ade80" opacity="0.85"/>
+      <circle cx="298" cy="138" r="14" fill="#86efac" opacity="0.75"/>
+    </g>
+    <g id="leaves-top" opacity="0">
+      <circle cx="200" cy="120" r="28" fill="#4ade80" opacity="0.9"/>
+      <circle cx="178" cy="136" r="20" fill="#22c55e" opacity="0.85"/>
+      <circle cx="222" cy="136" r="20" fill="#22c55e" opacity="0.85"/>
+      <circle cx="192" cy="106" r="18" fill="#86efac" opacity="0.8"/>
+      <circle cx="210" cy="104" r="16" fill="#4ade80" opacity="0.8"/>
+      <circle cx="200" cy="98" r="14" fill="#bbf7d0" opacity="0.7"/>
+    </g>
+
+    <!-- Flores/frutos decorativos (aparecen en salud alta) -->
+    <g id="flowers" opacity="0">
+      <circle cx="90" cy="278" r="5" fill="#fde68a"/>
+      <circle cx="310" cy="278" r="5" fill="#fde68a"/>
+      <circle cx="200" cy="115" r="6" fill="#fde68a"/>
+      <circle cx="84" cy="208" r="4" fill="#fbbf24"/>
+      <circle cx="316" cy="208" r="4" fill="#fbbf24"/>
+    </g>
+  </svg>
+
+  <div id="gameover-overlay">
+    <h1 id="go-title">Fin del juego</h1>
+    <div class="big-pts" id="go-pts">0</div>
+    <div class="sub" id="go-sub"></div>
+    <div style="width:200px;margin-top:8px;">
+      <div class="hbar-wrap"><div class="hbar-fill" id="go-hbar" style="width:100%"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- PANEL LATERAL -->
+<div id="side-panel">
+  <div class="panel-logo">Kaizen Quest <span>/ Árbol</span></div>
+
+  <div class="conn-row">
+    <div class="conn-dot" id="conn-dot"></div>
+    <span class="conn-text" id="conn-text">Esperando jugador...</span>
+  </div>
+
+  <div id="player-card">
+    <div class="player-name-big" id="p-nombre">—</div>
+    <div class="player-meta" id="p-puesto">—</div>
+    <div class="player-meta" id="p-nivel" style="margin-top:4px;color:var(--green);"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="stat-block">
+    <div class="stat-label">Puntos</div>
+    <div class="stat-value green" id="s-puntos">0</div>
+  </div>
+
+  <div class="stat-block">
+    <div class="stat-label">Salud del árbol</div>
+    <div class="stat-value green" id="s-health">100%</div>
+    <div class="hbar-wrap">
+      <div class="hbar-fill" id="s-hbar" style="width:100%;background:var(--green);"></div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="stat-label" style="margin-bottom:6px;">Última respuesta</div>
+  <div id="last-answer">Esperando respuesta...</div>
+
+  <div class="divider"></div>
+
+  <div class="log-title" style="margin-bottom:8px;">Historial</div>
+  <div id="event-log"></div>
+</div>
+
+<script>
+// ============================================================
+// ÁRBOL — ESTADO
+// ============================================================
+let treeState = {
+  health: 100,
+  puntos: 0,
+  ramas: 0, // 0-7 ramas visibles
+  activo: false,
+};
+
+const BRANCH_IDS = ['branch-l1','branch-r1','branch-l2','branch-r2','branch-l3','branch-r3','branch-top'];
+const LEAVES_IDS = ['leaves-l1','leaves-r1','leaves-l2','leaves-r2','leaves-l3','leaves-r3','leaves-top'];
+
+// Notificar al jugador que el árbol está listo
+const channel = new BroadcastChannel('kaizen_game');
+channel.postMessage({ type: 'arbol_listo' });
+
+channel.onmessage = (e) => {
+  const d = e.data;
+  switch (d.type) {
+    case 'ping':
+      channel.postMessage({ type: 'arbol_listo' });
+      break;
+    case 'inicio_juego':
+      onInicioJuego(d);
+      break;
+    case 'respuesta':
+      onRespuesta(d);
+      break;
+    case 'game_over':
+      onGameOver(d);
+      break;
+    case 'reiniciar':
+      onReiniciar();
+      break;
+  }
+};
+
+// ============================================================
+// INICIO DE JUEGO
+// ============================================================
+function onInicioJuego(d) {
+  treeState = { health: 100, puntos: 0, ramas: 0, activo: true };
+
+  document.getElementById('waiting-msg').classList.add('hidden');
+  document.getElementById('gameover-overlay').classList.remove('show');
+  document.getElementById('player-card').classList.add('show');
+  document.getElementById('conn-dot').classList.add('live');
+  document.getElementById('conn-text').textContent = 'Jugador conectado';
+  document.getElementById('p-nombre').textContent = d.nombre;
+  document.getElementById('p-puesto').textContent = d.puesto;
+  document.getElementById('p-nivel').textContent = `Nivel de dificultad ${d.nivel} / 10`;
+  document.getElementById('last-answer').textContent = 'Esperando primera respuesta...';
+  document.getElementById('event-log').innerHTML = '';
+
+  // Resetear árbol visualmente
+  resetTree();
+  actualizarStats();
+}
+
+// ============================================================
+// RESPUESTA RECIBIDA
+// ============================================================
+function onRespuesta(d) {
+  treeState.health = d.health;
+  treeState.puntos = d.puntos;
+
+  actualizarStats();
+  animarArbol(d.correcto, d.health, d.puntosGanados, d.danio);
+  mostrarUltimaRespuesta(d.correcto, d.puntosGanados, d.danio);
+  agregarLog(d.correcto, d.nombre, d.puntosGanados, d.danio);
+}
+
+// ============================================================
+// ANIMACIÓN DEL ÁRBOL
+// ============================================================
+function animarArbol(correcto, health, pts, danio) {
+  const svg = document.getElementById('tree-svg');
+  const treeArea = document.getElementById('tree-area');
+  const flash = document.getElementById('flash');
+
+  if (correcto) {
+    // Flash verde
+    flash.className = 'green';
+    setTimeout(() => { flash.className = ''; }, 600);
+
+    // Calcular cuántas ramas mostrar basado en salud
+    const ramasTarget = Math.floor((health / 100) * 7);
+    if (ramasTarget > treeState.ramas) {
+      for (let i = treeState.ramas; i < ramasTarget && i < 7; i++) {
+        setTimeout(() => mostrarRama(i), (i - treeState.ramas) * 200);
+      }
+      treeState.ramas = ramasTarget;
+    }
+
+    // Partícula de puntos
+    spawnParticula(treeArea, `+${pts}`, 'heal-particle');
+
+  } else {
+    // Flash rojo + shake
+    flash.className = 'red';
+    svg.classList.add('shaking');
+    setTimeout(() => { flash.className = ''; }, 600);
+    setTimeout(() => { svg.classList.remove('shaking'); }, 400);
+
+    // Marchitar hojas según salud
+    actualizarColorHojas(health);
+
+    // Ocultar ramas si la salud baja mucho
+    const ramasTarget = Math.max(0, Math.floor((health / 100) * 7));
+    if (ramasTarget < treeState.ramas) {
+      for (let i = treeState.ramas - 1; i >= ramasTarget; i--) {
+        setTimeout(() => ocultarRama(i), (treeState.ramas - 1 - i) * 150);
+      }
+      treeState.ramas = ramasTarget;
+    }
+
+    // Partícula de daño
+    spawnParticula(treeArea, `-${danio}%`, 'damage-particle');
+  }
+
+  // Actualizar flores si salud alta
+  document.getElementById('flowers').style.opacity = health >= 80 ? '1' : '0';
+  document.getElementById('flowers').style.transition = 'opacity 1s';
+}
+
+function mostrarRama(i) {
+  const branch = document.getElementById(BRANCH_IDS[i]);
+  const leaves = document.getElementById(LEAVES_IDS[i]);
+  if (!branch || !leaves) return;
+
+  branch.style.transition = 'opacity 0.6s ease';
+  branch.style.opacity = '1';
+  setTimeout(() => {
+    leaves.style.transition = 'opacity 0.8s ease';
+    leaves.style.opacity = '1';
+  }, 300);
+}
+
+function ocultarRama(i) {
+  const branch = document.getElementById(BRANCH_IDS[i]);
+  const leaves = document.getElementById(LEAVES_IDS[i]);
+  if (!branch || !leaves) return;
+
+  leaves.style.transition = 'opacity 0.5s ease';
+  leaves.style.opacity = '0';
+  setTimeout(() => {
+    branch.style.transition = 'opacity 0.5s ease';
+    branch.style.opacity = '0';
+  }, 300);
+}
+
+function actualizarColorHojas(health) {
+  const color = health >= 60 ? '#4ade80'
+               : health >= 40 ? '#86efac'
+               : health >= 25 ? '#facc15'
+               : health >= 10 ? '#fb923c'
+               : '#78350f';
+
+  document.querySelectorAll('[id^="leaves-"] circle').forEach(c => {
+    c.style.transition = 'fill 1.2s ease';
+    c.style.fill = color;
+  });
+}
+
+function resetTree() {
+  BRANCH_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.style.opacity = '0'; el.style.transition = ''; }
+  });
+  LEAVES_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.style.opacity = '0'; el.style.transition = ''; }
+  });
+  document.querySelectorAll('[id^="leaves-"] circle').forEach(c => {
+    c.style.fill = '#4ade80';
+  });
+  document.getElementById('flowers').style.opacity = '0';
+  treeState.ramas = 0;
+
+  // Mostrar 2 ramas iniciales para que no esté vacío
+  setTimeout(() => { mostrarRama(0); mostrarRama(1); treeState.ramas = 2; }, 600);
+}
+
+// ============================================================
+// PARTÍCULAS
+// ============================================================
+function spawnParticula(container, texto, cls) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = texto;
+  el.style.left = (30 + Math.random() * 40) + '%';
+  el.style.top = (40 + Math.random() * 20) + '%';
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+
+// ============================================================
+// STATS
+// ============================================================
+function actualizarStats() {
+  const h = treeState.health;
+  const ptsEl = document.getElementById('s-puntos');
+  const hEl = document.getElementById('s-health');
+  const hbar = document.getElementById('s-hbar');
+
+  ptsEl.textContent = treeState.puntos.toLocaleString();
+  hEl.textContent = h + '%';
+  hEl.className = 'stat-value ' + (h >= 60 ? 'green' : h >= 30 ? 'amber' : 'red');
+  hbar.style.width = h + '%';
+  hbar.style.background = h >= 60 ? 'var(--green)' : h >= 30 ? 'var(--amber)' : 'var(--red)';
+}
+
+function mostrarUltimaRespuesta(correcto, pts, danio) {
+  const el = document.getElementById('last-answer');
+  if (correcto) {
+    el.className = 'correct';
+    el.textContent = `✓ Respuesta correcta — +${pts} puntos`;
+  } else {
+    el.className = 'wrong';
+    el.textContent = `✗ Respuesta incorrecta — −${danio}% salud del árbol`;
+  }
+}
+
+function agregarLog(correcto, nombre, pts, danio) {
+  const log = document.getElementById('event-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry ' + (correcto ? 'ok' : 'fail');
+  const now = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+  entry.textContent = correcto
+    ? `${now} — ✓ +${pts} pts`
+    : `${now} — ✗ −${danio}% salud`;
+  log.insertBefore(entry, log.firstChild);
+
+  // Max 8 entradas
+  while (log.children.length > 8) log.removeChild(log.lastChild);
+}
+
+// ============================================================
+// GAME OVER
+// ============================================================
+function onGameOver(d) {
+  const overlay = document.getElementById('gameover-overlay');
+  overlay.classList.add('show');
+
+  const titulo = d.completado
+    ? (d.health >= 60 ? '¡Árbol rescatado!' : 'Partida completada')
+    : '🥀 El árbol se marchitó';
+
+  document.getElementById('go-title').textContent = titulo;
+  document.getElementById('go-pts').textContent = d.puntos.toLocaleString();
+  document.getElementById('go-sub').textContent = `${d.nombre} · ${d.health}% de salud final`;
+
+  const goHbar = document.getElementById('go-hbar');
+  goHbar.style.width = d.health + '%';
+  goHbar.style.background = d.health >= 60 ? 'var(--green)' : d.health >= 30 ? 'var(--amber)' : 'var(--red)';
+}
+
+function onReiniciar() {
+  document.getElementById('gameover-overlay').classList.remove('show');
+  document.getElementById('waiting-msg').classList.remove('hidden');
+  document.getElementById('player-card').classList.remove('show');
+  document.getElementById('conn-dot').classList.remove('live');
+  document.getElementById('conn-text').textContent = 'Esperando jugador...';
+  treeState.activo = false;
+  resetTree();
+}
+</script>
+</body>
+</html>
